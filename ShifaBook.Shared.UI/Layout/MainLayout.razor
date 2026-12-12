@@ -1,0 +1,62 @@
+@inherits LayoutComponentBase
+@inject AuthStateProvider AuthState
+@inject NavigationManager Nav
+
+<div class="sb-shell">
+    <nav class="sb-nav">
+        <div class="sb-nav-inner">
+            <a class="sb-brand" href="/">
+                <span class="sb-brand-icon" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                </span>
+                <span>ShifaBook</span>
+            </a>
+
+            <div class="sb-nav-links">
+                <AuthorizeView Roles="Patient">
+                    <a href="/doctors">Doctors</a>
+                    <a href="/my-appointments">My Appointments</a>
+                    <a href="/symptom-guide">AI Symptom Guide</a>
+                    <a href="/notifications">Notifications</a>
+                </AuthorizeView>
+                <AuthorizeView Roles="Doctor">
+                    <a href="/doctor/schedule">My Schedule</a>
+                </AuthorizeView>
+                <AuthorizeView Roles="Admin">
+                    <a href="/admin/dashboard">Admin Dashboard</a>
+                </AuthorizeView>
+                <AuthorizeView>
+                    <Authorized>
+                        <span class="sb-user-pill">@context.User.Identity?.Name</span>
+                        <button class="sb-btn" style="background:rgba(255,255,255,0.14);padding:0.35rem 0.75rem;font-size:0.84rem;" @onclick="LogoutAsync">
+                            Logout
+                        </button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/doctors">Doctors</a>
+                        <a href="/login">Sign In</a>
+                        <a href="/register" style="background:var(--primary);color:#fff;">Register</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
+        </div>
+    </nav>
+
+    <main class="sb-main">
+        @Body
+    </main>
+
+    <footer class="sb-footer">
+        ShifaBook Clinic Appointment System &bull; Live Slot Updates &amp; AI Symptom Guide
+    </footer>
+</div>
+
+@code {
+    private async Task LogoutAsync()
+    {
+        await AuthState.MarkUserLoggedOutAsync();
+        Nav.NavigateTo("/login");
+    }
+}

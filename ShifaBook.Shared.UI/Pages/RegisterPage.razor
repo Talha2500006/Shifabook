@@ -1,0 +1,86 @@
+@page "/register"
+@inject AuthApiClient AuthApi
+@inject AuthStateProvider AuthState
+@inject NavigationManager Nav
+
+<div class="sb-card" style="max-width:460px;margin:1.5rem auto;">
+    <h2>Create Patient Account</h2>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="sb-alert sb-alert-error">@_error</div>
+    }
+
+    <EditForm Model="_model" OnValidSubmit="HandleRegisterAsync">
+        <DataAnnotationsValidator />
+        <label>Full Name</label>
+        <InputText class="sb-input" @bind-Value="_model.FullName" />
+
+        <label>Email</label>
+        <InputText class="sb-input" @bind-Value="_model.Email" />
+
+        <label>Phone</label>
+        <InputText class="sb-input" @bind-Value="_model.Phone" />
+
+        <label>Gender</label>
+        <InputSelect class="sb-select" @bind-Value="_model.Gender">
+            <option value="">Select...</option>
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other">Other</option>
+        </InputSelect>
+
+        <label>Password (min 6 chars)</label>
+        <InputText class="sb-input" type="password" @bind-Value="_model.Password" />
+
+        <button class="sb-btn" type="submit" disabled="@_busy" style="width:100%;">
+            @(_busy ? "Creating account..." : "Register")
+        </button>
+    </EditForm>
+
+    <p style="margin-top:1rem;font-size:0.9rem;">
+        Already have an account? <a href="/login">Sign in</a>
+    </p>
+</div>
+
+@code {
+    private RegisterModel _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task HandleRegisterAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var req = new RegisterRequest(_model.Email, _model.Password, _model.FullName, _model.Phone, null, _model.Gender);
+            var (data, err) = await AuthApi.RegisterAsync(req);
+            if (data is null)
+            {
+                _error = err ?? "Registration failed.";
+                return;
+            }
+
+            await AuthState.MarkUserAuthenticatedAsync(data.Token);
+            Nav.NavigateTo("/doctors");
+        }
+        catch (Exception ex)
+        {
+            _error = $"Network error: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private class RegisterModel
+    {
+        public string FullName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
+        public string? Phone { get; set; }
+        public string? Gender { get; set; }
+        public string Password { get; set; } = string.Empty;
+    }
+}

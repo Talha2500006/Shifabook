@@ -1,0 +1,223 @@
+@page "/admin/dashboard"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Admin")]
+@implements IAsyncDisposable
+@inject AdminApiClient AdminApi
+@inject DoctorApiClient DoctorApi
+@inject AppointmentHubClient HubClient
+
+<div class="sb-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+    <div>
+        <h2 style="margin:0;">Admin Dashboard</h2>
+        <div style="font-size:0.86rem;color:var(--muted);">Real-time clinic bookings &amp; status overview</div>
+    </div>
+    <span class="sb-live-pill">
+        <span class="sb-dot @(HubClient.IsConnected ? "sb-dot-live" : "sb-dot-poll")"></span>
+        @(HubClient.IsConnected ? "Live SignalR connected" : "Disconnected")
+    </span>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="sb-alert sb-alert-error">@_error</div>
+}
+
+@if (_summary is not null)
+{
+    <div class="sb-stats">
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.TodayCount</div><div class="sb-stat-lbl">Today</div></div>
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.PendingCount</div><div class="sb-stat-lbl">Pending</div></div>
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.ConfirmedCount</div><div class="sb-stat-lbl">Confirmed</div></div>
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.CompletedCount</div><div class="sb-stat-lbl">Completed</div></div>
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.CancelledCount</div><div class="sb-stat-lbl">Cancelled</div></div>
+        <div class="sb-stat"><div class="sb-stat-val">@_summary.NoShowCount</div><div class="sb-stat-lbl">No-Show</div></div>
+    </div>
+
+    <div class="sb-card">
+        <h3 style="margin-top:0;">Bookings Per Day (7-Day Window)</h3>
+        @{
+            var maxCount = Math.Max(1, _summary.BookingsPerDay.Max(d => d.Count));
+            var barWidth = 56;
+            var gap = 22;
+            var svgWidth = _summary.BookingsPerDay.Count * (barWidth + gap) + 20;
+            var chartHeight = 140;
+        }
+        <svg viewBox="0 0 @svgWidth 180" style="width:100%;max-width:620px;height:auto;display:block;">
+            @for (var i = 0; i < _summary.BookingsPerDay.Count; i++)
+            {
+                var item = _summary.BookingsPerDay[i];
+                var x = 15 + i * (barWidth + gap);
+                var h = (int)Math.Round((double)item.Count / maxCount * (chartHeight - 20));
+                var y = chartHeight - h;
+                <rect x="@x" y="@y" width="@barWidth" height="@Math.Max(4, h)" rx="6" fill="#0d9488" />
+                @((MarkupString)$"<text x='{x + barWidth / 2}' y='{y - 5}' text-anchor='middle' font-size='12' font-weight='700' fill='#0f172a'>{item.Count}</text>")
+                @((MarkupString)$"<text x='{x + barWidth / 2}' y='162' text-anchor='middle' font-size='11' fill='#64748b'>{item.Date}</text>")
+            }
+        </svg>
+    </div>
+}
+
+<div class="sb-card">
+    <h3 style="margin-top:0;">All Appointments</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:0.75rem;margin-bottom:0.75rem;align-items:end;">
+        <div>
+            <label>Date</label>
+            <input class="sb-input" type="date" style="margin-bottom:0;" value="@_filterDateStr" @onchange="OnDateFilterChanged" />
+        </div>
+        <div>
+            <label>Doctor</label>
+            <select class="sb-select" style="margin-bottom:0;" value="@_filterDoctorStr" @onchange="OnDoctorFilterChanged">
+                <option value="">All Doctors</option>
+                @foreach (var doc in _doctors)
+                {
+                    <option value="@doc.Id">@doc.FullName</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label>Status</label>
+            <select class="sb-select" style="margin-bottom:0;" value="@_filterStatusStr" @onchange="OnStatusFilterChanged">
+                <option value="">All Statuses</option>
+                @foreach (var st in Enum.GetNames<AppointmentStatus>())
+                {
+                    <option value="@st">@st</option>
+                }
+            </select>
+        </div>
+        <button class="sb-btn sb-btn-outline" @onclick="ClearFiltersAsync">Reset</button>
+    </div>
+
+    @if (_loading)
+    {
+        <p>Loading appointments...</p>
+    }
+    else if (_appointments.Count == 0)
+    {
+        <p style="color:var(--muted);">No matching appointments.</p>
+    }
+    else
+    {
+        <div class="sb-table-wrap">
+            <table class="sb-table">
+                <thead>
+                    <tr>
+                        <th>Slot (UTC)</th>
+                        <th>Patient</th>
+                        <th>Doctor</th>
+                        <th>Department</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in _appointments)
+                    {
+                        <tr>
+                            <td>@a.SlotStart.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@a.PatientName</td>
+                            <td>@a.DoctorName</td>
+                            <td>@a.DepartmentName</td>
+                            <td><span class="sb-badge sb-badge-@a.Status">@a.Status</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DashboardSummaryDto? _summary;
+    private IReadOnlyList<DoctorDto> _doctors = [];
+    private IReadOnlyList<AppointmentDto> _appointments = [];
+    private string _filterDateStr = string.Empty;
+    private string _filterDoctorStr = string.Empty;
+    private string _filterStatusStr = string.Empty;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _doctors = await DoctorApi.GetDoctorsAsync();
+            await RefreshAllAsync();
+
+            HubClient.OnSlotBooked += OnHubEvent;
+            HubClient.OnSlotFreed += OnHubEvent;
+            HubClient.OnStatusChanged += OnHubStatusEvent;
+            await HubClient.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Failed to load dashboard: {ex.Message}";
+            _loading = false;
+        }
+    }
+
+    private void OnHubEvent(Guid doctorId, DateTimeOffset slotStart)
+    {
+        _ = InvokeAsync(async () => { await RefreshAllAsync(); StateHasChanged(); });
+    }
+
+    private void OnHubStatusEvent(Guid appointmentId, string status)
+    {
+        _ = InvokeAsync(async () => { await RefreshAllAsync(); StateHasChanged(); });
+    }
+
+    private async Task RefreshAllAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _summary = await AdminApi.GetSummaryAsync();
+
+            DateOnly? d = DateOnly.TryParse(_filterDateStr, out var parsedDate) ? parsedDate : null;
+            Guid? docId = Guid.TryParse(_filterDoctorStr, out var parsedDoc) ? parsedDoc : null;
+            AppointmentStatus? st = Enum.TryParse<AppointmentStatus>(_filterStatusStr, out var parsedSt) ? parsedSt : null;
+
+            _appointments = await AdminApi.GetAppointmentsAsync(d, docId, st);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Refresh error: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task OnDateFilterChanged(ChangeEventArgs e)
+    {
+        _filterDateStr = e.Value?.ToString() ?? string.Empty;
+        await RefreshAllAsync();
+    }
+
+    private async Task OnDoctorFilterChanged(ChangeEventArgs e)
+    {
+        _filterDoctorStr = e.Value?.ToString() ?? string.Empty;
+        await RefreshAllAsync();
+    }
+
+    private async Task OnStatusFilterChanged(ChangeEventArgs e)
+    {
+        _filterStatusStr = e.Value?.ToString() ?? string.Empty;
+        await RefreshAllAsync();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        _filterDateStr = string.Empty;
+        _filterDoctorStr = string.Empty;
+        _filterStatusStr = string.Empty;
+        await RefreshAllAsync();
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        HubClient.OnSlotBooked -= OnHubEvent;
+        HubClient.OnSlotFreed -= OnHubEvent;
+        HubClient.OnStatusChanged -= OnHubStatusEvent;
+        return ValueTask.CompletedTask;
+    }
+}

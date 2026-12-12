@@ -1,0 +1,79 @@
+@page "/symptom-guide"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Patient")]
+@inject SymptomGuideApiClient SymptomApi
+@inject NavigationManager Nav
+
+<div class="sb-card">
+    <h2 style="margin-top:0;">AI Symptom Guide</h2>
+    <p style="color:var(--muted);font-size:0.9rem;">
+        Describe your symptoms below and our clinic guide will suggest the most relevant department.
+    </p>
+
+    <textarea class="sb-textarea" rows="3" @bind="_symptoms" placeholder="e.g., I have had a sore throat and ear pain for two days..."></textarea>
+    <button class="sb-btn" disabled="@(_busy || string.IsNullOrWhiteSpace(_symptoms))" @onclick="AskAsync">
+        @(_busy ? "Analyzing..." : "Suggest Department")
+    </button>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="sb-alert sb-alert-error">@_error</div>
+}
+
+@if (_response is not null)
+{
+    <div class="sb-card">
+        @if (_response.IsEmergency)
+        {
+            <div class="sb-alert sb-alert-error">
+                <strong>Emergency Warning:</strong> @_response.Explanation
+            </div>
+        }
+        else
+        {
+            <h3 style="margin-top:0;">Suggested Department: <span style="color:var(--primary);">@_response.Department</span></h3>
+            <p>@_response.Explanation</p>
+            <button class="sb-btn" @onclick="GoToDoctors">
+                Find @_response.Department Doctors
+            </button>
+        }
+    </div>
+}
+
+@code {
+    private string _symptoms = string.Empty;
+    private bool _busy;
+    private string? _error;
+    private SymptomGuideResponse? _response;
+
+    private async Task AskAsync()
+    {
+        _busy = true;
+        _error = null;
+        _response = null;
+        try
+        {
+            var (data, err) = await SymptomApi.AskAsync(_symptoms);
+            if (data is null)
+            {
+                _error = err ?? "Could not get a suggestion.";
+                return;
+            }
+            _response = data;
+        }
+        catch (Exception ex)
+        {
+            _error = $"Request failed: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void GoToDoctors()
+    {
+        if (_response is null) return;
+        Nav.NavigateTo($"/doctors?department={Uri.EscapeDataString(_response.Department)}");
+    }
+}

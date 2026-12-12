@@ -1,0 +1,208 @@
+@page "/doctor/schedule"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize(Roles = "Doctor")]
+@inject AppointmentApiClient AppointmentApi
+
+<div class="sb-card">
+    <h2 style="margin-top:0;">Doctor Daily Schedule</h2>
+    <label>Select Date</label>
+    <input class="sb-input" type="date" style="max-width:240px;margin-bottom:0;"
+           value="@_date.ToString("yyyy-MM-dd")"
+           @onchange="OnDateChanged" />
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="sb-alert sb-alert-error">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_success))
+{
+    <div class="sb-alert sb-alert-success">@_success</div>
+}
+
+@if (_loading)
+{
+    <div class="sb-card">Loading schedule...</div>
+}
+else if (_appointments.Count == 0)
+{
+    <div class="sb-card">No appointments scheduled for @_date.ToString("ddd, dd MMM yyyy").</div>
+}
+else
+{
+    @foreach (var appt in _appointments)
+    {
+        <div class="sb-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+                <div>
+                    <div style="font-weight:700;">@appt.SlotStart.ToString("HH:mm") - @appt.SlotEnd.ToString("HH:mm") UTC &bull; @appt.PatientName</div>
+                    @if (!string.IsNullOrWhiteSpace(appt.Reason))
+                    {
+                        <div style="font-size:0.88rem;color:var(--muted);">Reason: @appt.Reason</div>
+                    }
+                </div>
+                <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                    <span class="sb-badge sb-badge-@appt.Status">@appt.Status</span>
+                    @if (appt.Status == AppointmentStatus.Pending)
+                    {
+                        <button class="sb-btn" disabled="@(_busyId == appt.Id)" @onclick="() => SetStatusAsync(appt.Id, AppointmentStatus.Confirmed)">
+                            Confirm
+                        </button>
+                    }
+                    @if (appt.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed)
+                    {
+                        <button class="sb-btn sb-btn-success" disabled="@(_busyId == appt.Id)" @onclick="() => SetStatusAsync(appt.Id, AppointmentStatus.Completed)">
+                            Complete
+                        </button>
+                        <button class="sb-btn sb-btn-outline" disabled="@(_busyId == appt.Id)" @onclick="() => SetStatusAsync(appt.Id, AppointmentStatus.NoShow)">
+                            No-Show
+                        </button>
+                    }
+                    <button class="sb-btn sb-btn-outline" @onclick="() => OpenNoteEditor(appt.Id)">
+                        Consultation Note
+                    </button>
+                </div>
+            </div>
+
+            @if (_editingNoteForId == appt.Id)
+            {
+                <div style="margin-top:0.85rem;padding-top:0.85rem;border-top:1px solid var(--border);">
+                    <label>Diagnosis</label>
+                    <input class="sb-input" @bind="_diagnosis" placeholder="e.g., Acute pharyngitis" />
+                    <label>Consultation Notes</label>
+                    <textarea class="sb-textarea" rows="2" @bind="_notes" placeholder="Prescription, advice, follow-up..."></textarea>
+                    <div style="display:flex;gap:0.5rem;">
+                        <button class="sb-btn" @onclick="() => SaveNoteAsync(appt.Id)">Save Note</button>
+                        <button class="sb-btn sb-btn-outline" @onclick="() => _editingNoteForId = null">Cancel</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+<div class="sb-card">
+    <h3 style="margin-top:0;">Weekly Availability</h3>
+    @if (_weeklySchedule.Count > 0)
+    {
+        <div class="sb-table-wrap">
+            <table class="sb-table">
+                <thead>
+                    <tr>
+                        <th>Day</th>
+                        <th>Start</th>
+                        <th>End</th>
+                        <th>Slot (min)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in _weeklySchedule)
+                    {
+                        <tr>
+                            <td>@item.DayOfWeek</td>
+                            <td>@item.StartTime.ToString("HH:mm")</td>
+                            <td>@item.EndTime.ToString("HH:mm")</td>
+                            <td>@item.SlotMinutes</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.UtcNow);
+    private IReadOnlyList<AppointmentDto> _appointments = [];
+    private IReadOnlyList<DoctorScheduleItemDto> _weeklySchedule = [];
+    private bool _loading = true;
+    private Guid? _busyId;
+    private Guid? _editingNoteForId;
+    private string _diagnosis = string.Empty;
+    private string _notes = string.Empty;
+    private string? _error;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        try
+        {
+            _weeklySchedule = await AppointmentApi.GetDoctorWeeklyScheduleAsync();
+        }
+        catch { }
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var d))
+        {
+            _date = d;
+            await LoadAsync();
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _appointments = await AppointmentApi.GetDoctorAppointmentsAsync(_date);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Failed to load schedule: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SetStatusAsync(Guid id, AppointmentStatus status)
+    {
+        _busyId = id;
+        _error = null;
+        _success = null;
+        try
+        {
+            var (updated, err) = await AppointmentApi.UpdateStatusAsync(id, status);
+            if (updated is null)
+            {
+                _error = err ?? "Failed to update status.";
+                return;
+            }
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _busyId = null;
+        }
+    }
+
+    private void OpenNoteEditor(Guid id)
+    {
+        _editingNoteForId = _editingNoteForId == id ? null : id;
+        _diagnosis = string.Empty;
+        _notes = string.Empty;
+        _success = null;
+    }
+
+    private async Task SaveNoteAsync(Guid id)
+    {
+        _error = null;
+        _success = null;
+        var (data, err) = await AppointmentApi.SaveNoteAsync(id, new ConsultationNoteRequest(_diagnosis, _notes));
+        if (data is null)
+        {
+            _error = err ?? "Failed to save note.";
+            return;
+        }
+        _editingNoteForId = null;
+        _success = "Consultation note saved.";
+    }
+}

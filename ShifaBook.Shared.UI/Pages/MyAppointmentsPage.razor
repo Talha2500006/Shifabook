@@ -1,0 +1,124 @@
+@page "/my-appointments"
+@inject AppointmentApiClient AppointmentApi
+@inject ILocalStore LocalStore
+
+<div class="sb-card">
+    <h2 style="margin:0;">My Appointments</h2>
+</div>
+
+@if (_isOffline)
+{
+    <div class="sb-alert sb-alert-warn">
+        Offline mode: showing cached appointments from your device.
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="sb-alert sb-alert-error">@_error</div>
+}
+
+@if (_loading)
+{
+    <div class="sb-card">Loading your appointments...</div>
+}
+else if (_appointments.Count == 0)
+{
+    <div class="sb-card">
+        You have no appointments yet. <a href="/doctors">Find a doctor</a>.
+    </div>
+}
+else
+{
+    @foreach (var appt in _appointments)
+    {
+        <div class="sb-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;">
+            <div>
+                <div style="font-weight:700;">@appt.DoctorName (@appt.DepartmentName)</div>
+                <div style="font-size:0.9rem;color:var(--muted);">
+                    @appt.SlotStart.ToString("ddd, dd MMM yyyy HH:mm") - @appt.SlotEnd.ToString("HH:mm") UTC
+                </div>
+                @if (!string.IsNullOrWhiteSpace(appt.Reason))
+                {
+                    <div style="font-size:0.86rem;margin-top:0.25rem;">Reason: @appt.Reason</div>
+                }
+            </div>
+            <div style="display:flex;align-items:center;gap:0.75rem;">
+                <span class="sb-badge sb-badge-@appt.Status">@appt.Status</span>
+                @if (!_isOffline && appt.Status is AppointmentStatus.Pending or AppointmentStatus.Confirmed && appt.SlotStart > DateTimeOffset.UtcNow)
+                {
+                    <button class="sb-btn sb-btn-danger" disabled="@(_busyId == appt.Id)" @onclick="() => CancelAsync(appt.Id)">
+                        @(_busyId == appt.Id ? "Cancelling..." : "Cancel")
+                    </button>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<AppointmentDto> _appointments = [];
+    private bool _loading = true;
+    private bool _isOffline;
+    private Guid? _busyId;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        _isOffline = false;
+        try
+        {
+            var data = await AppointmentApi.GetMyAppointmentsAsync();
+            _appointments = data.ToList();
+            await LocalStore.SaveAppointmentsAsync(_appointments);
+        }
+        catch
+        {
+            var cached = await LocalStore.GetAppointmentsAsync();
+            if (cached.Count > 0)
+            {
+                _appointments = cached.ToList();
+                _isOffline = true;
+            }
+            else
+            {
+                _error = "Unable to reach the server and no offline appointments are cached.";
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task CancelAsync(Guid id)
+    {
+        _busyId = id;
+        _error = null;
+        try
+        {
+            var (updated, err) = await AppointmentApi.CancelAsync(id);
+            if (updated is null)
+            {
+                _error = err ?? "Could not cancel appointment.";
+                return;
+            }
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Cancel failed: {ex.Message}";
+        }
+        finally
+        {
+            _busyId = null;
+        }
+    }
+}

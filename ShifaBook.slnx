@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="ShifaBook.Api/ShifaBook.Api.csproj" />
+  <Project Path="ShifaBook.Application/ShifaBook.Application.csproj" />
+  <Project Path="ShifaBook.Domain/ShifaBook.Domain.csproj" />
+  <Project Path="ShifaBook.Infrastructure/ShifaBook.Infrastructure.csproj" />
+  <Project Path="ShifaBook.Mobile/ShifaBook.Mobile.csproj" />
+  <Project Path="ShifaBook.Shared.UI/ShifaBook.Shared.UI.csproj" />
+  <Project Path="ShifaBook.Tests/ShifaBook.Tests.csproj" />
+  <Project Path="ShifaBook.Web/ShifaBook.Web.csproj" />
+</Solution>

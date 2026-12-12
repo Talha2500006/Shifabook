@@ -1,0 +1,256 @@
+@page "/book/{DoctorId:guid}"
+@implements IAsyncDisposable
+@inject DoctorApiClient DoctorApi
+@inject AppointmentApiClient AppointmentApi
+@inject AppointmentHubClient HubClient
+@inject NavigationManager Nav
+
+<div class="sb-card">
+    @if (_doctor is not null)
+    {
+        <h2 style="margin:0 0 0.25rem 0;">@_doctor.FullName</h2>
+        <div style="color:var(--primary);font-weight:600;">@_doctor.DepartmentName &bull; @_doctor.Qualification</div>
+        <p style="font-size:0.9rem;color:var(--muted);margin:0.35rem 0 0 0;">
+            Consultation Fee: Rs. @_doctor.ConsultationFee.ToString("N0")
+        </p>
+    }
+    else if (_loadingDoctor)
+    {
+        <p>Loading doctor profile...</p>
+    }
+</div>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <div class="sb-alert sb-alert-error">@_error</div>
+}
+@if (!string.IsNullOrWhiteSpace(_success))
+{
+    <div class="sb-alert sb-alert-success">
+        @_success <a href="/my-appointments" style="margin-left:0.5rem;">View My Appointments</a>
+    </div>
+}
+
+<div class="sb-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
+        <h3 style="margin:0;">Select Date &amp; Time Slot</h3>
+        <span class="sb-live-pill">
+            <span class="sb-dot @(HubClient.IsConnected ? "sb-dot-live" : "sb-dot-poll")"></span>
+            @(HubClient.IsConnected ? "Live SignalR" : "5s Polling")
+        </span>
+    </div>
+
+    <label style="display:block;margin-top:0.75rem;">Date</label>
+    <input class="sb-input" type="date" style="max-width:240px;"
+           value="@_selectedDate.ToString("yyyy-MM-dd")"
+           min="@DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd")"
+           @onchange="OnDateChanged" />
+
+    @if (_loadingSlots)
+    {
+        <p>Loading available slots...</p>
+    }
+    else if (_slots.Count == 0)
+    {
+        <p style="color:var(--muted);">No free slots available on @_selectedDate.ToString("ddd, dd MMM yyyy").</p>
+    }
+    else
+    {
+        <div class="sb-slots">
+            @foreach (var slot in _slots)
+            {
+                var isSelected = _selectedSlot?.SlotStart == slot.SlotStart;
+                <button type="button"
+                        class="sb-slot-btn @(isSelected ? "selected" : "")"
+                        @onclick="() => _selectedSlot = slot">
+                    @slot.SlotStart.ToString("HH:mm") - @slot.SlotEnd.ToString("HH:mm")
+                </button>
+            }
+        </div>
+    }
+
+    <AuthorizeView Roles="Patient">
+        <Authorized>
+            @if (_selectedSlot is not null)
+            {
+                <div style="margin-top:1rem;">
+                    <label>Reason for Visit (optional)</label>
+                    <textarea class="sb-textarea" rows="2" @bind="_reason" placeholder="Briefly describe your symptoms..."></textarea>
+                    <button class="sb-btn" disabled="@_booking" @onclick="BookSelectedSlotAsync">
+                        @(_booking ? "Booking..." : $"Confirm {_selectedSlot.SlotStart:HH:mm} UTC")
+                    </button>
+                </div>
+            }
+        </Authorized>
+        <NotAuthorized>
+            <div class="sb-alert sb-alert-info" style="margin-top:0.75rem;">
+                Please <a href="/login">sign in as a Patient</a> to book an appointment.
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
+
+@code {
+    [Parameter] public Guid DoctorId { get; set; }
+
+    private DoctorDto? _doctor;
+    private DateOnly _selectedDate = NextWeekday(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)));
+    private List<SlotDto> _slots = [];
+    private SlotDto? _selectedSlot;
+    private string? _reason;
+    private bool _loadingDoctor = true;
+    private bool _loadingSlots = true;
+    private bool _booking;
+    private string? _error;
+    private string? _success;
+    private CancellationTokenSource? _pollCts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _doctor = await DoctorApi.GetDoctorAsync(DoctorId);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Failed to load doctor: {ex.Message}";
+        }
+        finally
+        {
+            _loadingDoctor = false;
+        }
+
+        await LoadSlotsAsync();
+
+        HubClient.OnSlotBooked += HandleSlotBooked;
+        HubClient.OnSlotFreed += HandleSlotFreed;
+        await HubClient.StartAsync();
+
+        if (!HubClient.IsConnected)
+        {
+            StartPollingFallback();
+        }
+    }
+
+    private void StartPollingFallback()
+    {
+        _pollCts = new CancellationTokenSource();
+        var token = _pollCts.Token;
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            while (!token.IsCancellationRequested && await timer.WaitForNextTickAsync(token))
+            {
+                if (!HubClient.IsConnected)
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadSlotsAsync(silent: true);
+                        StateHasChanged();
+                    });
+                }
+            }
+        }, token);
+    }
+
+    private void HandleSlotBooked(Guid doctorId, DateTimeOffset slotStart)
+    {
+        if (doctorId != DoctorId || DateOnly.FromDateTime(slotStart.UtcDateTime) != _selectedDate)
+            return;
+
+        _ = InvokeAsync(() =>
+        {
+            _slots.RemoveAll(s => s.SlotStart.UtcDateTime == slotStart.UtcDateTime);
+            if (_selectedSlot?.SlotStart.UtcDateTime == slotStart.UtcDateTime)
+                _selectedSlot = null;
+            StateHasChanged();
+        });
+    }
+
+    private void HandleSlotFreed(Guid doctorId, DateTimeOffset slotStart)
+    {
+        if (doctorId != DoctorId || DateOnly.FromDateTime(slotStart.UtcDateTime) != _selectedDate)
+            return;
+
+        _ = InvokeAsync(async () =>
+        {
+            await LoadSlotsAsync(silent: true);
+            StateHasChanged();
+        });
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), out var d))
+        {
+            _selectedDate = d;
+            _selectedSlot = null;
+            await LoadSlotsAsync();
+        }
+    }
+
+    private async Task LoadSlotsAsync(bool silent = false)
+    {
+        if (!silent) _loadingSlots = true;
+        try
+        {
+            var result = await DoctorApi.GetSlotsAsync(DoctorId, _selectedDate);
+            _slots = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            if (!silent) _error = $"Failed to load slots: {ex.Message}";
+        }
+        finally
+        {
+            _loadingSlots = false;
+        }
+    }
+
+    private async Task BookSelectedSlotAsync()
+    {
+        if (_selectedSlot is null) return;
+        _booking = true;
+        _error = null;
+        _success = null;
+        try
+        {
+            var (data, err) = await AppointmentApi.BookAsync(new BookAppointmentRequest(DoctorId, _selectedSlot.SlotStart, _reason));
+            if (data is null)
+            {
+                _error = err ?? "Booking failed.";
+                await LoadSlotsAsync(silent: true);
+                return;
+            }
+
+            _success = $"Appointment booked for {data.SlotStart:ddd, dd MMM HH:mm} UTC!";
+            _selectedSlot = null;
+            _reason = null;
+            await LoadSlotsAsync(silent: true);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Booking error: {ex.Message}";
+        }
+        finally
+        {
+            _booking = false;
+        }
+    }
+
+    private static DateOnly NextWeekday(DateOnly d)
+    {
+        while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+            d = d.AddDays(1);
+        return d;
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        HubClient.OnSlotBooked -= HandleSlotBooked;
+        HubClient.OnSlotFreed -= HandleSlotFreed;
+        _pollCts?.Cancel();
+        _pollCts?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

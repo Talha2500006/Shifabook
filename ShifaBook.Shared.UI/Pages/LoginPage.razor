@@ -1,0 +1,75 @@
+@page "/login"
+@inject AuthApiClient AuthApi
+@inject AuthStateProvider AuthState
+@inject NavigationManager Nav
+
+<div class="sb-card" style="max-width:440px;margin:2rem auto;padding:1.75rem;">
+    <h2 style="margin:0 0 0.25rem 0;">Welcome back</h2>
+    <p style="margin:0 0 1.25rem 0;color:var(--muted);font-size:0.9rem;">Sign in to your ShifaBook account</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="sb-alert sb-alert-error">@_error</div>
+    }
+
+    <EditForm Model="_model" OnValidSubmit="HandleLoginAsync">
+        <DataAnnotationsValidator />
+        <label>Email</label>
+        <InputText class="sb-input" @bind-Value="_model.Email" placeholder="patient1@shifabook.test" />
+
+        <label>Password</label>
+        <InputText class="sb-input" type="password" @bind-Value="_model.Password" />
+
+        <button class="sb-btn" type="submit" disabled="@_busy" style="width:100%;">
+            @(_busy ? "Signing in..." : "Sign In")
+        </button>
+    </EditForm>
+
+    <p style="margin-top:1rem;font-size:0.9rem;">
+        New patient? <a href="/register">Create an account</a>
+    </p>
+</div>
+
+@code {
+    private LoginModel _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task HandleLoginAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            var (data, err) = await AuthApi.LoginAsync(new LoginRequest(_model.Email, _model.Password));
+            if (data is null)
+            {
+                _error = err ?? "Login failed.";
+                return;
+            }
+
+            await AuthState.MarkUserAuthenticatedAsync(data.Token);
+            var target = data.Role switch
+            {
+                "Admin" => "/admin/dashboard",
+                "Doctor" => "/doctor/schedule",
+                _ => "/doctors"
+            };
+            Nav.NavigateTo(target);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Network error: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private class LoginModel
+    {
+        public string Email { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+    }
+}
