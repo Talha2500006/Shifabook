@@ -65,6 +65,7 @@ public class AuthService : IAuthService
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
+            FullName = user.FullName,
             DateOfBirth = request.DateOfBirth,
             Gender = request.Gender
         };

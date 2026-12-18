@@ -99,6 +99,8 @@ public class AppointmentsController : ControllerBase
             {
                 Id = Guid.NewGuid(),
                 AppointmentId = appt.Id,
+                PatientName = appt.PatientName,
+                DoctorName = appt.DoctorName,
                 Diagnosis = request.Diagnosis.Trim(),
                 Notes = request.Notes.Trim(),
                 CreatedAt = DateTimeOffset.UtcNow
@@ -148,7 +150,7 @@ public class AppointmentsController : ControllerBase
     public async Task<ActionResult> UpdateMySchedule([FromBody] UpdateDoctorScheduleRequest request, CancellationToken ct)
     {
         var userId = GetCurrentUserId();
-        var doctor = await _db.Doctors.Include(d => d.Schedules).FirstOrDefaultAsync(d => d.UserId == userId, ct);
+        var doctor = await _db.Doctors.Include(d => d.Schedules).Include(d => d.User).FirstOrDefaultAsync(d => d.UserId == userId, ct);
         if (doctor is null) return NotFound();
 
         _db.DoctorSchedules.RemoveRange(doctor.Schedules);
@@ -161,6 +163,7 @@ public class AppointmentsController : ControllerBase
             {
                 Id = Guid.NewGuid(),
                 DoctorId = doctor.Id,
+                DoctorName = doctor.User?.FullName ?? doctor.FullName,
                 DayOfWeek = item.DayOfWeek,
                 StartTime = item.StartTime,
                 EndTime = item.EndTime,

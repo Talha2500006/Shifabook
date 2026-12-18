@@ -46,6 +46,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(p => p.Id);
             e.Property(p => p.Id).HasColumnName("id");
             e.Property(p => p.UserId).HasColumnName("user_id").IsRequired();
+            e.Property(p => p.FullName).HasColumnName("full_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(p => p.DateOfBirth).HasColumnName("date_of_birth");
             e.Property(p => p.Gender).HasColumnName("gender").HasMaxLength(20);
             e.HasIndex(p => p.UserId).IsUnique();
@@ -71,7 +72,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(d => d.Id);
             e.Property(d => d.Id).HasColumnName("id");
             e.Property(d => d.UserId).HasColumnName("user_id").IsRequired();
+            e.Property(d => d.FullName).HasColumnName("full_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(d => d.DepartmentId).HasColumnName("department_id").IsRequired();
+            e.Property(d => d.DepartmentName).HasColumnName("department_name").HasMaxLength(100).IsRequired().HasDefaultValue("");
             e.Property(d => d.Qualification).HasColumnName("qualification").HasMaxLength(200);
             e.Property(d => d.ExperienceYears).HasColumnName("experience_years");
             e.Property(d => d.ConsultationFee).HasColumnName("consultation_fee").HasPrecision(10, 2);
@@ -92,6 +95,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(s => s.Id);
             e.Property(s => s.Id).HasColumnName("id");
             e.Property(s => s.DoctorId).HasColumnName("doctor_id").IsRequired();
+            e.Property(s => s.DoctorName).HasColumnName("doctor_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(s => s.DayOfWeek).HasColumnName("day_of_week").HasConversion<string>().HasMaxLength(15);
             e.Property(s => s.StartTime).HasColumnName("start_time");
             e.Property(s => s.EndTime).HasColumnName("end_time");
@@ -108,7 +112,9 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(a => a.Id);
             e.Property(a => a.Id).HasColumnName("id");
             e.Property(a => a.PatientId).HasColumnName("patient_id").IsRequired();
+            e.Property(a => a.PatientName).HasColumnName("patient_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(a => a.DoctorId).HasColumnName("doctor_id").IsRequired();
+            e.Property(a => a.DoctorName).HasColumnName("doctor_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(a => a.SlotStart).HasColumnName("slot_start").IsRequired();
             e.Property(a => a.SlotEnd).HasColumnName("slot_end").IsRequired();
             e.Property(a => a.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
@@ -133,6 +139,8 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(c => c.Id);
             e.Property(c => c.Id).HasColumnName("id");
             e.Property(c => c.AppointmentId).HasColumnName("appointment_id").IsRequired();
+            e.Property(c => c.PatientName).HasColumnName("patient_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
+            e.Property(c => c.DoctorName).HasColumnName("doctor_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(c => c.Diagnosis).HasColumnName("diagnosis").HasMaxLength(200).IsRequired();
             e.Property(c => c.Notes).HasColumnName("notes").HasMaxLength(2000).IsRequired();
             e.Property(c => c.CreatedAt).HasColumnName("created_at");
@@ -149,6 +157,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid
             e.HasKey(n => n.Id);
             e.Property(n => n.Id).HasColumnName("id");
             e.Property(n => n.UserId).HasColumnName("user_id").IsRequired();
+            e.Property(n => n.RecipientName).HasColumnName("recipient_name").HasMaxLength(120).IsRequired().HasDefaultValue("");
             e.Property(n => n.AppointmentId).HasColumnName("appointment_id").IsRequired();
             e.Property(n => n.Message).HasColumnName("message").HasMaxLength(500).IsRequired();
             e.Property(n => n.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();

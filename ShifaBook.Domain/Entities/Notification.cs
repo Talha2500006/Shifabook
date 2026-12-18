@@ -6,6 +6,7 @@ public class Notification
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid UserId { get; set; }
+    public string RecipientName { get; set; } = string.Empty;
     public Guid AppointmentId { get; set; }
     public string Message { get; set; } = string.Empty;
     public NotificationStatus Status { get; set; } = NotificationStatus.Pending;

@@ -4,7 +4,9 @@ public class Doctor
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid UserId { get; set; }
+    public string FullName { get; set; } = string.Empty;
     public Guid DepartmentId { get; set; }
+    public string DepartmentName { get; set; } = string.Empty;
     public string Qualification { get; set; } = string.Empty;
     public int ExperienceYears { get; set; }
     public decimal ConsultationFee { get; set; }

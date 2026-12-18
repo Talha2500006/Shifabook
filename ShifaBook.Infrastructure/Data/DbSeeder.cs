@@ -103,7 +103,12 @@ public static class DbSeeder
             ("doctor10@shifabook.test", "Dr. Faisal Mehmood", "Cardiology", "MBBS, MRCP, FCPS (Heart Failure Specialist)", 12, 2800m),
             ("doctor11@shifabook.test", "Dr. Mariam Tariq", "ENT", "MBBS, MS (Otology & Head-Neck Surgery)", 8, 2400m),
             ("doctor12@shifabook.test", "Dr. Hamza Butt", "General Medicine", "MBBS, FCPS (Infectious Diseases & Diabetes)", 10, 1800m),
-            ("doctor13@shifabook.test", "Dr. Saima Nawaz", "Pediatrics", "MBBS, FCPS (Pediatric Allergy & Nutrition)", 7, 1700m)
+            ("doctor13@shifabook.test", "Dr. Saima Nawaz", "Pediatrics", "MBBS, FCPS (Pediatric Allergy & Nutrition)", 7, 1700m),
+            ("doctor14@shifabook.test", "Dr. Salman Qadir", "Cardiology", "MBBS, FCPS (Preventive Cardiology & Echo)", 11, 2700m),
+            ("doctor15@shifabook.test", "Dr. Amna Rehman", "Dermatology", "MBBS, FCPS (Cosmetic & Clinical Dermatology)", 6, 2100m),
+            ("doctor16@shifabook.test", "Dr. Zainab Hassan", "ENT", "MBBS, FCPS (Pediatric ENT & Audiology)", 9, 2300m),
+            ("doctor17@shifabook.test", "Dr. Omar Farooq", "General Medicine", "MBBS, MRCP (Internal & Geriatric Medicine)", 13, 1900m),
+            ("doctor18@shifabook.test", "Dr. Hira Yousuf", "Pediatrics", "MBBS, FCPS (Developmental Pediatrics)", 8, 1750m)
         };
 
         var weekdays = new[]
@@ -135,7 +140,9 @@ public static class DbSeeder
                 {
                     Id = Guid.NewGuid(),
                     UserId = user.Id,
+                    FullName = s.Name,
                     DepartmentId = departments[s.Dept].Id,
+                    DepartmentName = s.Dept,
                     Qualification = s.Qual,
                     ExperienceYears = s.Exp,
                     ConsultationFee = s.Fee
@@ -148,6 +155,7 @@ public static class DbSeeder
                     {
                         Id = Guid.NewGuid(),
                         DoctorId = doctor.Id,
+                        DoctorName = s.Name,
                         DayOfWeek = day,
                         StartTime = new TimeOnly(9, 0),
                         EndTime = new TimeOnly(17, 0),
@@ -186,6 +194,7 @@ public static class DbSeeder
                 {
                     Id = Guid.NewGuid(),
                     UserId = user.Id,
+                    FullName = s.Name,
                     DateOfBirth = s.Dob,
                     Gender = s.Gender
                 });

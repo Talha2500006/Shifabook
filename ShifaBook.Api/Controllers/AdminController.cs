@@ -98,7 +98,9 @@ public class AdminController : ControllerBase
         {
             Id = Guid.NewGuid(),
             UserId = user.Id,
+            FullName = user.FullName,
             DepartmentId = dept.Id,
+            DepartmentName = dept.Name,
             Qualification = request.Qualification,
             ExperienceYears = request.ExperienceYears,
             ConsultationFee = request.ConsultationFee
@@ -111,6 +113,7 @@ public class AdminController : ControllerBase
             {
                 Id = Guid.NewGuid(),
                 DoctorId = doctor.Id,
+                DoctorName = user.FullName,
                 DayOfWeek = day,
                 StartTime = new TimeOnly(9, 0),
                 EndTime = new TimeOnly(17, 0),

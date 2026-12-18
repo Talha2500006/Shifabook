@@ -85,7 +85,9 @@ public class AppointmentService : IAppointmentService
         {
             Id = Guid.NewGuid(),
             PatientId = patient.Id,
+            PatientName = patient.User?.FullName ?? string.Empty,
             DoctorId = doctor.Id,
+            DoctorName = doctor.User?.FullName ?? string.Empty,
             SlotStart = slotStartUtc,
             SlotEnd = slotStartUtc.AddMinutes(slotMinutes),
             Status = AppointmentStatus.Pending,
@@ -99,6 +101,7 @@ public class AppointmentService : IAppointmentService
         {
             Id = Guid.NewGuid(),
             UserId = userId,
+            RecipientName = patient.User?.FullName ?? appointment.PatientName,
             AppointmentId = appointment.Id,
             Message = $"Reminder: Appointment with {doctor.User.FullName} on {slotStartUtc:yyyy-MM-dd HH:mm} UTC.",
             Status = NotificationStatus.Pending,
@@ -120,6 +123,13 @@ public class AppointmentService : IAppointmentService
         await _reminderQueue.EnqueueAsync(notification.Id, ct);
 
         var loaded = await _appointmentRepo.GetWithDetailsAsync(appointment.Id, ct);
+        if (loaded is not null && (string.IsNullOrEmpty(loaded.PatientName) || string.IsNullOrEmpty(loaded.DoctorName)))
+        {
+            loaded.PatientName = loaded.Patient?.User?.FullName ?? string.Empty;
+            loaded.DoctorName = loaded.Doctor?.User?.FullName ?? string.Empty;
+            _appointmentRepo.Update(loaded);
+            await _appointmentRepo.SaveChangesAsync(ct);
+        }
         return new ServiceResult<AppointmentDto>(true, MapAppointment(loaded ?? appointment), null, 201);
     }
 

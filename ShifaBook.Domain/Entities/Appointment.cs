@@ -6,7 +6,9 @@ public class Appointment
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PatientId { get; set; }
+    public string PatientName { get; set; } = string.Empty;
     public Guid DoctorId { get; set; }
+    public string DoctorName { get; set; } = string.Empty;
     public DateTimeOffset SlotStart { get; set; }
     public DateTimeOffset SlotEnd { get; set; }
     public AppointmentStatus Status { get; set; } = AppointmentStatus.Pending;
